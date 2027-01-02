@@ -773,7 +773,7 @@ function viewEdit(id){
   const bs=bookList();
   return `
   <div class="row" style="justify-content:space-between"><button class="back" onclick="history.back()">‹ Cancel</button><button class="btn sm" id="save">Save</button></div>
-  <h2 style="margin-top:6px">${isNew?(noteDraft?'Check your recipe':'New recipe'):'Edit recipe'}</h2>${isNew&&noteDraft?`<p class="muted">From your note: ${plural(r.ingredients.length,'ingredient')}, ${plural(r.steps.length,'step')}. Fix anything that looks off, pick where it goes, then Save.</p>`:''}
+  <h2 style="margin-top:6px">${isNew?(noteDraft?'Check your recipe':'New recipe'):'Edit recipe'}</h2>${isNew&&noteDraft?`<p class="muted">From your note: ${plural(r.ingredients.length,'ingredient')}, ${plural(r.steps.length,'step')}.${(r.pulled||[]).length?` ${plural(r.pulled.length,'ingredient')} came from your steps or notes, so check those first.`:''} Fix anything that looks off, pick where it goes, then Save.</p>`:''}
   <label for="f-name">Name</label><input type="text" id="f-name" value="${esc(r.name)}" placeholder="e.g. Lemon Garlic Chicken">
   <div class="two"><div style="flex:1;min-width:0"><label for="f-book">Book</label><select id="f-book"><option value="">No book</option>${bs.map(b=>`<option ${b===r.book?'selected':''}>${esc(b)}</option>`).join('')}<option value="__new">＋ New book…</option></select></div>
   <div style="width:88px"><label for="f-page">Page</label><input type="text" inputmode="numeric" id="f-page" value="${esc(r.page||'')}"></div></div>
@@ -781,7 +781,7 @@ function viewEdit(id){
   <label for="f-serves">Serves</label><input type="text" id="f-serves" value="${esc(r.serves||'')}" placeholder="e.g. 4">
   <label>Photo</label><div class="row"><span id="f-prev">${r.photo?`<img class="mini" src="${esc(img(r.photo))}" alt="">`:''}</span><button type="button" class="btn sm plain" id="f-pick">${r.photo?'Replace photo':'Add photo'}</button><button type="button" class="btn sm danger" id="f-nophoto" ${r.photo?'':'hidden'}>Remove</button><input type="file" id="f-photo" accept="image/*" style="display:none"></div>
   <label for="f-ing">Ingredients (one per line)</label><textarea id="f-ing" style="min-height:160px">${esc((r.ingredients||[]).join('\n'))}</textarea>
-  <label for="f-steps">Steps (one per line)</label><textarea id="f-steps" style="min-height:160px">${esc((r.steps||[]).join('\n'))}</textarea>
+  <label for="f-steps">Steps (one per line)</label><textarea id="f-steps" style="min-height:${Math.min(420,160+Math.max(0,(r.steps||[]).join("\n").length-200)*.6)}px">${esc((r.steps||[]).join('\n'))}</textarea>
   <label for="f-notes">Notes (one per line)</label><textarea id="f-notes" style="min-height:80px" placeholder="Tips, timing, what to serve it with">${esc((r.notes||[]).join('\n'))}</textarea>
   <details class="sec" ${r.sourceType==='instagram'?'open':''}><summary>Fill in from pasted text or a link</summary>
     <label for="f-url">Link</label><input type="url" id="f-url" value="${esc(r.url)}" placeholder="https://…">
@@ -1019,6 +1019,27 @@ function pasteWithLinks(e){
   t.value=t.value.slice(0,st)+txt+t.value.slice(en);t.dispatchEvent(new Event('input'));
 }
 
+/* ---------- Ingredients mentioned inside sentences (notes without an ingredient list) ---------- */
+const TIMING=/^\d+(\s*[-–]\s*\d+)?\s*(mins?|minutes?|hrs?|hours?|secs?|seconds?|°|degrees)\b/i;
+const MEAS='(?:tbsps?|tsps?|tablespoons?|teaspoons?|cups?|oz|ounces?|lbs?|pounds?|grams?|g|kg|ml|cloves?|cans?|sticks?|pinch|dash|splash|handful|bunch|sprigs?|slices?)';
+const AMT='(?:\\d+(?:\\s*[-–]\\s*\\d+)?(?:[./]\\d+)?(?:\\s*[½¼¾⅓⅔⅛]|\\s\\d\\/\\d)?|[½¼¾⅓⅔⅛]|half|an?|one|two|three)';
+const STOP=/\s+(?:and|then|with|to|in|into|on|onto|over|for|until|or|plus|per|if|when|while|each|at|from|so)\b.*$/i;
+const FOODS=["frank'?s(?: red ?hot)?(?: buffalo)?(?: sauce)?","buffalo sauce","lemon pepper","garlic powder","onion powder","baking powder","baking soda","chili powder","chilli powder","chile flakes","chili flakes","red pepper flakes","black pepper","bell peppers?","cayenne(?: pepper)?","smoked paprika","paprika","cumin","coriander","turmeric","garam masala","curry powder","italian seasoning","old bay","cajun seasoning","taco seasoning","oregano","thyme","rosemary","basil","cilantro","parsley","dill","mint","chives","sage","bay lea(?:f|ves)","ginger","cinnamon","nutmeg","soy sauce","fish sauce","oyster sauce","hoisin","sriracha","gochujang","teriyaki(?: sauce)?","bbq sauce","barbecue sauce","hot sauce","worcestershire(?: sauce)?","tomato sauce","tomato paste","marinara","pesto","ranch","blue cheese","mayo(?:nnaise)?","mustard","ketchup","salsa","tahini","hummus","honey","maple syrup","brown sugar","sugar","vinegar","olive oil","vegetable oil","neutral oil","sesame oil","butter","heavy cream","sour cream","cream cheese","coconut milk","milk","yogurt","parmesan","mozzarella","cheddar","feta","ricotta","goat cheese","eggs?","flour","breadcrumbs","panko","cornstarch","rice","pasta","noodles","potato(?:es)?","carrots?","celery","cucumbers?","tomato(?:es)?","onions?","shallots?","scallions?","green onions?","garlic","mushrooms?","spinach","kale","broccoli","cauliflower","zucchini","eggplant","corn","peas","beans","chickpeas","lentils","lettuce","cabbage","avocados?","lemons?","limes?","jalape[nñ]os?","anchov(?:y|ies)","capers","olives","chicken (?:stock|broth|thighs?|breasts?|wings?)","beef (?:stock|broth)","vegetable (?:stock|broth)","chicken","ground beef","steak","pork","bacon","sausage","lamb","salmon","shrimp","cod","tuna","tofu","white wine","red wine","salt","pepper"];
+const FOOD_RX=new RegExp('(^|[^a-z])('+[...FOODS].sort((a,b)=>b.length-a.length).join('|')+')(?![a-z])','gi');
+function pullIngredients(out,lines){
+  /* with a real list already there, a broad word in a step usually means something on it */
+  const broad=out.ingredients.length>=3?/^(pasta|noodles|rice|chicken|pork|steak|lamb|beans|lettuce|pepper|corn)$/i:/^$/;
+  const got=[];const all=()=>[...out.ingredients,...got].join(' \n ').toLowerCase().replace(/’/g,"'");
+  const has=w=>new RegExp('(^|[^a-z])'+w.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/(es|s)$/,'')+'(es|s)?(?![a-z])').test(all());
+  const rx=new RegExp('(^|[\\s,;(&+])((?:'+AMT+'\\s*)?'+MEAS+')\\.?\\s+(?:of\\s+)?([a-z][a-z\'’ -]{1,40})','gi');
+  const rest=lines.map(line=>line.replace(/’/g,"'").split(/[,;.]\s*|\s+(?:and|plus|&|\+)\s+(?=\S)/i).map(seg=>{
+    rx.lastIndex=0;const m=rx.exec(' '+seg);if(!m)return seg;
+    const food=m[3].replace(/^(of\s+)?(the|your|that|this|it|them|each)\b\s*/i,'').replace(STOP,'').replace(/\s+(mixed|melted|combined|stirred|tossed|whisked|divided)$/i,'').trim();if(!food||/^(side|more|water|pasta water|cooking|reserved|size|thick|pieces?)\b/i.test(food)||/^(a|an|the)$/i.test(food))return seg;
+    let a=m[2].trim().replace(/(\d)(?=[a-z])/i,'$1 ');if(!/^(\d|[½¼¾⅓⅔⅛]|half|an?\b|one|two|three)/i.test(a))a='1 '+a;
+    if(!has(food))got.push(`${a}${/(pinch|dash|splash|handful|bunch)$/i.test(a)?' of':''} ${food}`);return seg.replace(food,'')}).join(' , '));
+  for(const l of rest)for(const m of l.matchAll(FOOD_RX)){const f=m[2].trim();if(!has(f)&&!broad.test(f))got.push(f)}
+  return got;
+}
 /* ---------- One recipe typed in a note → name, serves, ingredients, steps, notes ---------- */
 const H_ING=/^(for the )?(ingredients?( list)?|what you('ll| will)? need|you('ll| will)? need|shopping list)$/i;
 const H_STEP=/^(instructions?|directions?|methods?|steps?|how to( make( it)?)?|preparation|to make|cooking( instructions)?)$/i;
@@ -1027,7 +1048,7 @@ const VERB=/^(pre-?heat|heat|mix|add|stir|whisk|combine|place|put|pour|bake|cook
 function parseRecipeNote(text){
   const out={name:'',serves:'',ingredients:[],steps:[],notes:[],url:'',links:0,text};
   const src=text.replace(/\r|[\u200B-\u200D\uFEFF\uFFFC]/g,'').replace(/\u00A0/g,' ').split('\n').map(s=>s.trim()).filter(Boolean);
-  let mode='',first=true,prefix='',named=false;
+  let mode='',first=true,prefix='',named=false,listed=false;
   const bullet=l=>l.replace(/^(\[[ x]?\]\s*|[•●◦▪▫■□◆◇‣⁃○✓✔☐☑*·]\s*|[-–—]\s+)+/iu,'').trim();
   for(let raw of src){
     const urls=findUrls(raw);
@@ -1037,10 +1058,12 @@ function parseRecipeNote(text){
     const bare=l.replace(/[:\-–—.\s]+$/,'').trim();
     /* headings, also when the text follows on the same line */
     let h=H_ING.test(bare)?'i':H_STEP.test(bare)?'s':H_NOTE.test(bare)?'n':'';
+    if(h==='i')listed=true;
     if(h){mode=h;prefix='';first=false;continue}
     const in1=l.match(/^([a-z' ]{3,24}):\s+(.+)$/i);
     if(in1){const k=in1[1].trim();h=H_ING.test(k)?'i':H_STEP.test(k)?'s':H_NOTE.test(k)?'n':'';
       if(h==='n'){out.notes.push(in1[2]);first=false;continue}
+      if(h==='i')listed=true;
       if(h){mode=h;prefix='';l=in1[2];first=false}}
     if(first&&!numbered&&l.length<=90){first=false;named=true;out.name=bare;continue}
     first=false;
@@ -1058,6 +1081,7 @@ function parseRecipeNote(text){
       if(numbered||(VERB.test(l)&&sentence)){mode='s';if(step)out.steps.push(step);continue}
       out.ingredients.push(l);continue}
     /* no headings: decide line by line */
+    if(TIMING.test(l)){out.steps.push(l);continue}
     if(numbered){if(step)out.steps.push(step);continue}
     if(sub&&!out.steps.length){out.ingredients.push(l);continue}
     if(VERB.test(l)&&(sentence||l.length>35||out.steps.length)){out.steps.push(l);continue}
@@ -1067,6 +1091,7 @@ function parseRecipeNote(text){
     if(sentence||l.length>45)out.notes.push(l);else out.ingredients.push(l);
   }
   if(prefix.trim())out.notes.push(prefix.trim());
+  out.pulled=listed?[]:pullIngredients(out,[...out.steps,...out.notes]);out.ingredients.push(...out.pulled);
   return out;
 }
 let noteDraft=null,noteText='';
@@ -1153,7 +1178,7 @@ function viewSettings(){
     ${ts.length?ts.map(t=>`<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap"><span>${esc(t.name)} <span class="muted">(${t.count})</span></span><span class="row" style="flex-wrap:nowrap"><button class="btn sm plain" data-rename="${esc(t.name)}">Rename</button><button class="btn sm danger" data-deltag="${esc(t.name)}">Remove</button></span></div>`).join(''):'<p class="muted">No tags yet.</p>'}
     <p class="muted" style="margin-top:8px">Renaming a tag to an existing one merges them. Removing a tag keeps the recipes.</p>
   </div>
-  <p class="muted" style="text-align:center;margin:20px 0 48px">Cooked v2.2 · stored on this phone only</p>
+  <p class="muted" style="text-align:center;margin:20px 0 48px">Cooked v2.3 · stored on this phone only</p>
   <div class="sec dz"><h3>Start fresh</h3>
     <p class="muted">Erases all recipes and anything waiting from Instagram. You'll be asked to confirm twice.</p>
     <button class="btn block danger" id="erase">Erase everything…</button>
