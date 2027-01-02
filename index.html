@@ -185,7 +185,7 @@ const metaSet=(k,v)=>tx('meta','readwrite',s=>s.put(v,k));
 
 /* ---------- State ---------- */
 let recipes=[]; let tagOrder=[]; let lastBackup=null;
-const ui={cat:'',cui:'',book:'',tag:'',full:'',q:''};
+const ui={cat:'',cui:'',book:'',tag:'',full:'',src:'',q:''};
 const INSTR='Instructions';
 let importDraft=null;
 
@@ -407,7 +407,7 @@ function sortBy(key,list){
 }
 /* the one list being looked at, when it can be reordered */
 function orderKey(){
-  if(ui.q||ui.book||ui.tag||ui.full)return '';
+  if(ui.q||ui.book||ui.tag||ui.full||ui.src)return '';
   if(ui.cat==='__core')return ui.cui?'':'core';
   if(ui.cat&&!ui.cui)return 'cat:'+ui.cat;
   if(ui.cui&&!ui.cat)return 'cui:'+ui.cui;
@@ -415,7 +415,7 @@ function orderKey(){
 }
 function filtered(){
   return recipes.filter(r=>(!ui.cat||(ui.cat==='__core'?r.core:(r.categories||[]).includes(ui.cat)))
-    &&(!ui.cui||(r.cuisines||[]).includes(ui.cui))&&(!ui.book||r.book===ui.book)&&(!ui.full||isFull(r))
+    &&(!ui.cui||(r.cuisines||[]).includes(ui.cui))&&(!ui.book||r.book===ui.book)&&(!ui.full||isFull(r))&&(!ui.src||r.sourceType===ui.src)
     &&(!ui.tag||(ui.tag==='__unnamed'?!r.name:ui.tag==='__unfiled'?!(r.categories||[]).length:(r.tags||[]).includes(ui.tag))));
 }
 const pageNum=r=>parseInt(r.page,10)||1e9;
@@ -464,7 +464,7 @@ function viewHome(){
   const bookOnly=ui.book&&!ui.cat&&!ui.cui&&!ui.tag&&!ui.q;
   const split=core.length&&ui.cat!=='__core'&&!bookOnly;
   const needBackup=recipes.length&&(!lastBackup||Date.now()-lastBackup>7*864e5);
-  const lk=JSON.stringify([ui.cat,ui.cui,ui.book,ui.tag,ui.full,ui.q]);if(lk!==limKey){limKey=lk;limit=60}
+  const lk=JSON.stringify([ui.cat,ui.cui,ui.book,ui.tag,ui.full,ui.src,ui.q]);if(lk!==limKey){limKey=lk;limit=60}
   const more=list.length>limit;
   const grid=xs=>`<div class="grid">${xs.map(x=>cardHTML(x.r,x.m)).join('')}</div>`;
   const rest1=rest.slice(0,Math.max(0,limit-core.length));
@@ -480,10 +480,11 @@ function viewHome(){
   </div>
   <div class="filters">
     <button class="fsel fbtn ${ui.full?'on':''}" id="ffull" aria-pressed="${!!ui.full}">Full recipes</button>
+    ${ui.src||recipes.some(r=>r.sourceType==='youtube')?`<button class="fsel fbtn ${ui.src?'on':''}" id="fyt" aria-pressed="${!!ui.src}">YouTube</button>`:''}
     ${selHTML('cui','Cuisine',kindOptions('cui').filter(c=>uc[c]).map(c=>[c,`${c} (${uc[c]})`]))}
     ${selHTML('book','Book',Object.keys(bc).sort((a,b)=>a.localeCompare(b)).map(b=>[b,`${b} (${bc[b]})`]))}
     ${selHTML('tag','Tag',[...tagList().map(t=>[t.name,`${t.name} (${t.count})`]),...(unnamed?[['__unnamed',`Unnamed (${unnamed})`]]:[]),...(unfiled?[['__unfiled',`No category (${unfiled})`]]:[])])}
-    ${ui.cui||ui.book||ui.tag||ui.full?'<button class="linkbtn" id="clearf">Clear</button>':''}
+    ${ui.cui||ui.book||ui.tag||ui.full||ui.src?'<button class="linkbtn" id="clearf">Clear</button>':''}
   </div>`:''}
   ${recipes.length===0?`<div class="empty"><h3>No recipes yet</h3><p>Add your first cookbook recipe to get started.</p><a class="btn" href="#/new" style="text-decoration:none;display:inline-block">Add a cookbook recipe</a></div>`:
    list.length===0?(ui.cat==='__core'&&!nCore?`<div class="empty"><h3>No Core recipes yet</h3><p>Tap ☆ on any recipe you cook every week or month.</p></div>`:`<div class="empty">No recipes match.</div>`):
@@ -497,9 +498,10 @@ function bindHome(){
   const row=document.querySelector('.chips');if(row){row.scrollLeft=chipScroll;row.onscroll=()=>chipScroll=row.scrollLeft}
   document.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{ui.cat=b.dataset.cat;render()});
   document.querySelectorAll('[data-f]').forEach(s=>s.onchange=()=>{ui[s.dataset.f]=s.value;render()});
+  if($('#fyt'))$('#fyt').onclick=()=>{ui.src=ui.src?'':'youtube';render()};
   if($('#ffull'))$('#ffull').onclick=()=>{ui.full=ui.full?'':'1';render()};
   if($('#more'))$('#more').onclick=()=>{limit+=60;render()};
-  if($('#clearf'))$('#clearf').onclick=()=>{ui.cui=ui.book=ui.tag=ui.full='';render()};
+  if($('#clearf'))$('#clearf').onclick=()=>{ui.cui=ui.book=ui.tag=ui.full=ui.src='';render()};
   document.querySelectorAll('.card').forEach(c=>c.querySelector('.cardmain').onclick=()=>location.hash='#/r/'+c.dataset.id);
   document.querySelectorAll('[data-core]').forEach(b=>b.onclick=()=>toggleCore(b.dataset.core));
 }
@@ -577,7 +579,7 @@ function viewRecipe(id){
     <button class="btn block danger" style="margin-top:8px" onclick="delRecipe('${esc(r.id)}')">Delete recipe</button>
   </div>`;
 }
-function bindRecipe(){document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{Object.assign(ui,{cat:'',cui:'',book:'',tag:'',full:'',q:''});ui[b.dataset.go]=b.dataset.v;goHome()})}
+function bindRecipe(){document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{Object.assign(ui,{cat:'',cui:'',book:'',tag:'',full:'',src:'',q:''});ui[b.dataset.go]=b.dataset.v;goHome()})}
 async function delRecipe(id){
   const r=byId(id);if(!r)return;
   if(!confirm(`Delete "${r.name||'Untitled'}"? This can't be undone.`))return;
@@ -664,6 +666,7 @@ const strs=(v,n=600)=>Array.isArray(v)?v.map(x=>str(x,n)).filter(Boolean).slice(
 const pic=v=>typeof v==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)?v:'';
 const isImport=d=>d&&d.app==='cooked'&&d.kind==='cookbook-import';
 function matchFor(it){
+  if(it.url){const k=linkKey(it);const x=k&&recipes.find(r=>linkKey(r)===k);if(x||!it.book)return x||null}
   const n=cleanName(it.name);return recipes.find(r=>r.book&&r.book.toLowerCase()===it.book.toLowerCase()&&cleanName(r.name)===n)||null;
 }
 function makeDraft(d){
@@ -671,8 +674,9 @@ function makeDraft(d){
   const known=t=>bookList().find(b=>b.toLowerCase()===t.toLowerCase())||t;
   bs.forEach(b=>{b.title=known(b.title);b.on=true});
   const seen=new Set();
-  const items=(Array.isArray(d.recipes)?d.recipes:[]).map(x=>({name:str(x.name),book:known(str(x.book)||(bs[0]||{}).title||''),page:str(x.page,12),categories:strs(x.categories,60),cuisines:strs(x.cuisines,60),tags:strs(x.tags,60),
-    ingredients:strs(x.ingredients),steps:strs(x.steps,4000),serves:str(x.serves,60),notes:strs(x.notes,2000),photo:pic(x.photo),check:strs(x.check)})).filter(x=>x.name).filter(x=>{const k=x.book.toLowerCase()+'|'+cleanName(x.name)+'|'+x.page;if(seen.has(k))return false;seen.add(k);return true});
+  const link=x=>parseLink(str(x.url,500))||{url:'',type:'book',code:''};
+  const items=(Array.isArray(d.recipes)?d.recipes:[]).map(x=>({name:str(x.name),url:link(x).url,sourceType:link(x).type,code:link(x).code||'',book:known(str(x.book)||(link(x).url?'':(bs[0]||{}).title)||''),page:str(x.page,12),categories:strs(x.categories,60),cuisines:strs(x.cuisines,60),tags:strs(x.tags,60),
+    ingredients:strs(x.ingredients),steps:strs(x.steps,4000),serves:str(x.serves,60),notes:strs(x.notes,2000),photo:pic(x.photo),check:strs(x.check)})).filter(x=>x.name).filter(x=>{const k=x.url?linkKey(x):x.book.toLowerCase()+'|'+cleanName(x.name)+'|'+x.page;if(seen.has(k))return false;seen.add(k);return true});
   items.forEach(tidy);
   items.forEach(it=>{const ex=matchFor(it);it.st=!ex?'new':(it.steps.length&&!(ex.steps||[]).length)?'upgrade':'saved';it.on=it.st!=='saved'});
   return {books:bs,items};
@@ -694,8 +698,8 @@ async function pickImport(e){
 const stLabel={new:'',upgrade:'Adds full details',saved:'Already saved'};
 function viewBookImport(){
   if(!bd)return `<button class="back" onclick="location.hash='#/add'">‹ Add</button>
-    <h2 style="margin-top:6px">Import from a cookbook</h2>
-    <ol class="steps" style="margin-top:12px"><li>Scan the pages into a PDF in Apple Notes.</li><li>Upload the PDF to your Cooked project in Claude.</li><li>Save the file Claude sends back to Files, then choose it here.</li></ol>
+    <h2 style="margin-top:6px">Import a recipe file</h2><p class="muted">For cookbook scans and videos that Claude has turned into a file.</p>
+    <ol class="steps" style="margin-top:12px"><li>In your Cooked project in Claude, upload a PDF of scanned pages or send video links.</li><li>Save the file Claude sends back to Files, then choose it here.</li></ol>
     <input type="file" id="bi-file" accept="application/json,.json" style="display:none"><button class="btn block" id="bi-pick">Choose import file…</button>`;
   const nc=bd.items.filter(i=>i.check.length&&!i.ok).length,up=bd.items.filter(i=>i.st==='upgrade').length,sv=bd.items.filter(i=>i.st==='saved').length;
   const show={all:()=>true,check:i=>i.check.length,upgrade:i=>i.st==='upgrade',saved:i=>i.st==='saved'}[bdFilter];
@@ -711,7 +715,7 @@ function viewBookImport(){
   <div class="rlist">${rows.map(({it,i})=>`<div class="irow" data-ix="${i}"><div class="ihead"><input type="checkbox" data-on="${i}" ${it.on?'checked':''} aria-label="Import ${esc(it.name)}"><button class="rmain" data-exp="${i}" aria-expanded="false">${irowText(it)}</button></div><div class="ibody" hidden></div></div>`).join('')}</div>`:''}
   <div class="savebar"><button class="btn block" id="bi-save"></button></div>`;
 }
-function irowText(it){return `<span class="rtext"><b>${esc(it.name)}</b><small>${esc([it.page?'p. '+it.page:'',...it.categories,it.steps.length?'full recipe':'index only'].filter(Boolean).join(' · '))}</small>${it.check.length?`<small class="${it.ok?'okd':'warn'}">${it.ok?'✓ Checked':'⚠ '+esc(it.check[0])}</small>`:''}${stLabel[it.st]?`<small class="hit">${stLabel[it.st]}</small>`:''}</span><span class="chev">›</span>`}
+function irowText(it){return `<span class="rtext"><b>${esc(it.name)}</b><small>${esc([{youtube:'YouTube',instagram:'Instagram',web:'Web'}[it.sourceType]||'',it.page?'p. '+it.page:'',...it.categories,it.steps.length?'full recipe':'index only'].filter(Boolean).join(' · '))}</small>${it.check.length?`<small class="${it.ok?'okd':'warn'}">${it.ok?'✓ Checked':'⚠ '+esc(it.check[0])}</small>`:''}${stLabel[it.st]?`<small class="hit">${stLabel[it.st]}</small>`:''}</span><span class="chev">›</span>`}
 function bindBookImport(){
   if(!bd){$('#bi-pick').onclick=()=>$('#bi-file').click();$('#bi-file').onchange=pickImport;return}
   const label=()=>{const n=bd.items.filter(i=>i.on).length,b=bd.books.filter(x=>x.on).length;const s=$('#bi-save');s.disabled=!n&&!b;s.textContent='Save '+([n?plural(n,'recipe'):'',!n&&b?plural(b,'book'):''].filter(Boolean).join('')||'…')};
@@ -725,8 +729,9 @@ function bindBookImport(){
   document.querySelectorAll('[data-exp]').forEach(b=>b.onclick=()=>{
     const i=+b.dataset.exp,it=bd.items[i],body=b.closest('.irow').querySelector('.ibody');const open=body.hidden;b.setAttribute('aria-expanded',open);body.hidden=!open;
     if(!open){body.innerHTML='';b.innerHTML=irowText(it);return}
-    body.innerHTML=`${it.check.length?`<div class="checkbox"><b>Check against the book</b><ul>${it.check.map(c=>`<li>${esc(c)}</li>`).join('')}</ul><button class="btn sm ${it.ok?'plain':''}" data-k="ok">${it.ok?'✓ Checked':'Looks right'}</button></div>`:''}
+    body.innerHTML=`${it.check.length?`<div class="checkbox"><b>Check against the ${it.url?'source':'book'}</b><ul>${it.check.map(c=>`<li>${esc(c)}</li>`).join('')}</ul><button class="btn sm ${it.ok?'plain':''}" data-k="ok">${it.ok?'✓ Checked':'Looks right'}</button></div>`:''}
       ${it.photo?`<img class="hero" src="${img(it.photo)}" alt=""><button class="linkbtn" data-k="nophoto">Remove photo</button>`:''}
+      ${it.url?`<p style="margin:10px 0 0"><a href="${esc(it.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${sourceLabel(it)} ↗</a></p>`:''}
       <div class="two"><div style="flex:1;min-width:0"><label>Name</label><input type="text" data-k="name" value="${esc(it.name)}"></div><div style="width:88px"><label>Page</label><input type="text" inputmode="numeric" data-k="page" value="${esc(it.page)}"></div></div>
       <label>Category</label>${picker('cat',it.categories,'bi-c'+i)}<label>Cuisine</label>${picker('cui',it.cuisines,'bi-u'+i)}
       <label>Ingredients (one per line)</label><textarea data-k="ingredients" style="min-height:${Math.min(320,60+it.ingredients.length*24)}px">${esc(it.ingredients.join('\n'))}</textarea>
@@ -750,9 +755,9 @@ function bindBookImport(){
       const u=(a,b)=>[...new Set([...(a||[]),...b])];
       if(r){ /* keep Core, order and tags; an index entry never overwrites a full recipe */
         const keep=(r.steps||[]).length&&!it.steps.length;
-        r={...r,page:it.page||r.page,categories:inOrder(CATS,u(r.categories,it.categories)),cuisines:inOrder(CUIS,u(r.cuisines,it.cuisines)),tags:u(r.tags,it.tags),
+        r={...r,name:r.name||it.name,page:it.page||r.page,categories:inOrder(CATS,u(r.categories,it.categories)),cuisines:inOrder(CUIS,u(r.cuisines,it.cuisines)),tags:u(r.tags,it.tags),
           ingredients:keep||!it.ingredients.length?r.ingredients:it.ingredients,steps:it.steps.length?it.steps:r.steps,serves:it.serves||r.serves||'',notes:it.notes.length?it.notes:r.notes||[],photo:r.photo||it.photo,updatedAt:now};
-      }else r={id:uid()+k.toString(36),name:it.name,book:it.book,page:it.page,core:false,categories:it.categories,cuisines:it.cuisines,tags:it.tags,url:'',sourceType:'book',code:'',ingredients:it.ingredients,steps:it.steps,serves:it.serves,notes:it.notes,photo:it.photo,history:[],createdAt:now+k,updatedAt:now};
+      }else r={id:uid()+k.toString(36),name:it.name,book:it.book,page:it.page,core:false,categories:it.categories,cuisines:it.cuisines,tags:it.tags,url:it.url||'',sourceType:it.url?it.sourceType:'book',code:it.code||'',ingredients:it.ingredients,steps:it.steps,serves:it.serves,notes:it.notes,photo:it.photo,history:[],createdAt:now+k,updatedAt:now};
       used.add(r.id);out.push(r)});
     try{if(out.length)await dbPut(out)}catch(e){toast("Couldn't save. Your phone may be low on storage.");$('#bi-save').disabled=false;return}
     const m=new Map(recipes.map(r=>[r.id,r]));out.forEach(r=>m.set(r.id,r));recipes=[...m.values()];
@@ -760,7 +765,7 @@ function bindBookImport(){
     for(const b of [...bs.map(b=>b.title),...new Set(out.map(r=>r.book))])await rememberBook(b);
     if(bs.some(b=>b.cover)){bs.forEach(b=>{if(b.cover)covers[b.title]=b.cover});await metaSet('covers',covers)}
     const titles=[...new Set(out.map(r=>r.book).filter(Boolean))];await dropDraft();
-    toast(out.length?`Saved ${plural(out.length,'recipe')}`:`Saved ${plural(bs.length,'book')}`);location.replace(titles.length===1?bookHash(titles[0]):'#/books');
+    toast(out.length?`Saved ${plural(out.length,'recipe')}`:`Saved ${plural(bs.length,'book')}`);if(out.length&&!titles.length){Object.assign(ui,{cat:'',cui:'',book:'',tag:'',full:'',src:out.every(r=>r.sourceType==='youtube')?'youtube':'',q:''});location.replace('#/')}else location.replace(titles.length===1?bookHash(titles[0]):'#/books');
   };
 }
 
@@ -849,7 +854,7 @@ function bindEdit(id){
 function viewAdd(){
   return `<div class="top"><h1>Add</h1></div>
   <button class="addopt" onclick="location.hash='#/new'"><span class="ic">📖</span><div><b>Cookbook recipe</b><span>Book, page, ingredients, steps and photo</span></div></button>
-  <button class="addopt" onclick="location.hash='#/books-import'"><span class="ic">📚</span><div><b>${bd?'Continue cookbook import':'Import from a cookbook'}</b><span>${bd?`${plural(bd.items.length,'recipe')} waiting for review`:'Load many scanned recipes from one file'}</span></div></button>
+  <button class="addopt" onclick="location.hash='#/books-import'"><span class="ic">📚</span><div><b>${bd?'Continue import':'Import a recipe file'}</b><span>${bd?`${plural(bd.items.length,'recipe')} waiting for review`:'Cookbook scans or videos, from Claude'}</span></div></button>
   <h3 class="gh">Other ways</h3>
   ${inbox.length?`<button class="addopt" onclick="location.hash='#/inbox'"><span class="ic">📥</span><div><b>${inbox.length} waiting from Instagram</b><span>Links you shared with “Add to Cooked”</span></div></button>`:''}
   <button class="addopt" onclick="linkPrefill=null;location.hash='#/link'"><span class="ic">🔗</span><div><b>From a link</b><span>Instagram, YouTube or a website</span></div></button>
@@ -1147,7 +1152,7 @@ function bindImportReview(){
     const sel=importDraft.items.filter(i=>i.on);if(!sel.length){toast('Nothing selected');return}
     const rs=sel.map((it,k)=>({id:uid(),name:it.name.trim(),tags:it.instr?normTags([...base,INSTR]):base,categories:inOrder(CATS,importDraft.cats),cuisines:inOrder(CUIS,importDraft.cuis),url:it.url,sourceType:it.type,code:it.code||'',ingredients:[],steps:[],history:[],createdAt:now+k,updatedAt:now}));
     await dbPut(rs);recipes.push(...rs);await rememberTags([...base,...(sel.some(i=>i.instr)?[INSTR]:[])]);
-    importDraft=null;noteText='';Object.assign(ui,{cat:'',cui:'',book:'',tag:base[0]||'',full:'',q:''});toast(`Imported ${rs.length} recipe${rs.length===1?'':'s'}`);goHome();
+    importDraft=null;noteText='';Object.assign(ui,{cat:'',cui:'',book:'',tag:base[0]||'',full:'',src:'',q:''});toast(`Imported ${rs.length} recipe${rs.length===1?'':'s'}`);goHome();
     fillYouTubeTitles(rs);
   };
 }
@@ -1178,7 +1183,7 @@ function viewSettings(){
     ${ts.length?ts.map(t=>`<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap"><span>${esc(t.name)} <span class="muted">(${t.count})</span></span><span class="row" style="flex-wrap:nowrap"><button class="btn sm plain" data-rename="${esc(t.name)}">Rename</button><button class="btn sm danger" data-deltag="${esc(t.name)}">Remove</button></span></div>`).join(''):'<p class="muted">No tags yet.</p>'}
     <p class="muted" style="margin-top:8px">Renaming a tag to an existing one merges them. Removing a tag keeps the recipes.</p>
   </div>
-  <p class="muted" style="text-align:center;margin:20px 0 48px">Cooked v2.3 · stored on this phone only</p>
+  <p class="muted" style="text-align:center;margin:20px 0 48px">Cooked v2.4 · stored on this phone only</p>
   <div class="sec dz"><h3>Start fresh</h3>
     <p class="muted">Erases all recipes and anything waiting from Instagram. You'll be asked to confirm twice.</p>
     <button class="btn block danger" id="erase">Erase everything…</button>
@@ -1268,7 +1273,7 @@ async function eraseAll(){
   erasedAt=Date.now();await metaSet('erasedAt',erasedAt);
   recipes=[];inbox=[];tagOrder=[];orders={};books=[PILOT];covers={};lastBook='';lastBackup=null;urlCache.forEach(u=>u&&URL.revokeObjectURL(u));urlCache.clear();await dropDraft();linkPrefill=editPrefill=importDraft=null;
   await metaSet('tagOrder',tagOrder);await metaSet('orders',orders);await metaSet('books',books);await metaSet('covers',covers);await metaSet('lastBackup',null);
-  Object.assign(ui,{cat:'',cui:'',book:'',tag:'',full:'',q:''});
+  Object.assign(ui,{cat:'',cui:'',book:'',tag:'',full:'',src:'',q:''});
   if(hasWorker())await Promise.all(ids.map(id=>api('/done',{id}).catch(()=>{})));
 }
 
